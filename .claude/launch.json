@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "claims-check-dev",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": ["PATH=/opt/homebrew/bin:/usr/bin:/bin", "/opt/homebrew/bin/npm", "run", "dev"],
+      "port": 3000
+    },
+    {
+      "name": "claims-check-preview",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "PATH=/opt/homebrew/bin:/usr/bin:/bin",
+        "PORT=3100",
+        "/opt/homebrew/bin/npm",
+        "run",
+        "start"
+      ],
+      "port": 3100
+    }
+  ]
+}

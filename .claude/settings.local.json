@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(unzip -l \"/Users/fizamemon/Downloads/files.zip\")",
+      "Bash(unzip -o outer/claim-checker.zip -d .)",
+      "Bash(npm -v)",
+      "Read(//usr/local/bin/**)",
+      "Read(//opt/homebrew/bin/**)",
+      "Read(//usr/local/**)",
+      "Bash(mdfind \"kMDItemFSName == 'node'\")",
+      "Bash(brew list *)",
+      "Read(//opt/homebrew/**)",
+      "Bash(echo \"sandbox test\"; find /Users/fizamemon -maxdepth 3 -iname \"*node*\" 2>/dev/null | head -20)",
+      "Bash(find / -maxdepth 4 -iname \"node\" -type f)",
+      "Read(//Applications/**)",
+      "Bash(chmod +x /Users/fizamemon/Desktop/APP/.claude/dev-server.sh)",
+      "Bash(curl -sL https://bitcoin.org/bitcoin.pdf -o test.pdf)",
+      "Bash(curl -s -F \"file=@test.pdf;type=application/pdf\" http://localhost:3000/api/extract)",
+      "Bash(curl -s -F \"file=@/private/tmp/claude-501/-Users-fizamemon-Desktop-APP/4c008621-5023-41e3-9b77-27987803d6b3/scratchpad/test.pdf;type=application/pdf\" http://localhost:3000/api/extract)",
+      "Bash(rm -f /Users/fizamemon/Desktop/APP/.claude/dev-server.sh && cat /Users/fizamemon/Desktop/APP/.claude/launch.json)"
+    ]
+  }
+}

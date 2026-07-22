@@ -1,0 +1,21 @@
+# Render Blueprint — free web service for Claims Check.
+# Connect this repo in the Render dashboard (New → Blueprint) and it reads this
+# file. The only thing you set by hand is GROQ_API_KEY (marked sync:false).
+#
+# Note: the free plan has an ephemeral filesystem, so the SQLite "history"
+# (data/) resets on each deploy and when the service sleeps after inactivity.
+# To make history durable, upgrade the plan and attach a disk, then set
+# DATA_DIR to the disk's mount path.
+services:
+  - type: web
+    name: claims-check
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    envVars:
+      # Paste your key in the Render dashboard — never commit it.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
