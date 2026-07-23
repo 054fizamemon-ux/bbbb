@@ -1,46 +1,43 @@
-import Database from "better-sqlite3";
+// Dependency-free history store backed by a single JSON file.
+//
+// We deliberately avoid a native module (e.g. better-sqlite3): those can hard-
+// crash the process on constrained hosts like Render's free tier. A JSON file
+// is more than enough for a single-user, ~200-row history and runs anywhere.
+//
+// DATA_DIR lets a host point this at a persistent disk; defaults to ./data.
+
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import type { CheckRecord, CheckSummary, Report } from "@/lib/types";
 
-// DATA_DIR lets a hosting platform point the SQLite file at a persistent disk
-// (e.g. Render's mounted volume). Falls back to ./data for local dev.
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "claims-check.sqlite3");
+const DB_PATH = path.join(DATA_DIR, "history.json");
+const MAX_ROWS = 200;
 
-declare global {
-  var __claimsCheckDb: Database.Database | undefined;
-}
-
-function createDb(): Database.Database {
+function ensureDir() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  const db = new Database(DB_PATH);
-  db.pragma("journal_mode = WAL");
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS checks (
-      id TEXT PRIMARY KEY,
-      created_at TEXT NOT NULL,
-      category_id TEXT NOT NULL,
-      category_label TEXT NOT NULL,
-      product_name TEXT,
-      label_text TEXT,
-      marketing_text TEXT,
-      model TEXT,
-      overall_risk TEXT,
-      report_json TEXT NOT NULL
-    );
-  `);
-  return db;
 }
 
-function getDb(): Database.Database {
-  if (!global.__claimsCheckDb) {
-    global.__claimsCheckDb = createDb();
+function readAll(): CheckRecord[] {
+  try {
+    const raw = fs.readFileSync(DB_PATH, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CheckRecord[]) : [];
+  } catch {
+    // missing or corrupt file — start clean
+    return [];
   }
-  return global.__claimsCheckDb;
+}
+
+function writeAll(rows: CheckRecord[]) {
+  ensureDir();
+  // atomic write: temp file + rename, so a crash mid-write can't corrupt history
+  const tmp = `${DB_PATH}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(rows), "utf8");
+  fs.renameSync(tmp, DB_PATH);
 }
 
 export function saveCheck(input: {
@@ -51,12 +48,9 @@ export function saveCheck(input: {
   marketingText?: string;
   report: Report;
 }): CheckRecord {
-  const db = getDb();
-  const id = crypto.randomUUID();
-  const created_at = new Date().toISOString();
   const row: CheckRecord = {
-    id,
-    created_at,
+    id: crypto.randomUUID(),
+    created_at: new Date().toISOString(),
     category_id: input.categoryId,
     category_label: input.categoryLabel,
     product_name: input.productName?.trim() || null,
@@ -66,23 +60,14 @@ export function saveCheck(input: {
     overall_risk: input.report.overall_risk || null,
     report_json: JSON.stringify(input.report),
   };
-  db.prepare(
-    `INSERT INTO checks
-      (id, created_at, category_id, category_label, product_name, label_text, marketing_text, model, overall_risk, report_json)
-     VALUES (@id, @created_at, @category_id, @category_label, @product_name, @label_text, @marketing_text, @model, @overall_risk, @report_json)`
-  ).run(row);
+  const rows = readAll();
+  rows.unshift(row);
+  writeAll(rows.slice(0, MAX_ROWS));
   return row;
 }
 
 export function listChecks(): CheckSummary[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT id, created_at, category_id, category_label, product_name, overall_risk, report_json
-       FROM checks ORDER BY created_at DESC LIMIT 200`
-    )
-    .all() as CheckRecord[];
-  return rows.map((r) => {
+  return readAll().map((r) => {
     let counts: CheckSummary["counts"] = null;
     try {
       counts = (JSON.parse(r.report_json) as Report).counts;
@@ -102,18 +87,17 @@ export function listChecks(): CheckSummary[] {
 }
 
 export function getCheck(id: string): CheckRecord | null {
-  const db = getDb();
-  const row = db.prepare(`SELECT * FROM checks WHERE id = ?`).get(id) as CheckRecord | undefined;
-  return row || null;
+  return readAll().find((r) => r.id === id) || null;
 }
 
 export function deleteCheck(id: string): boolean {
-  const db = getDb();
-  const result = db.prepare(`DELETE FROM checks WHERE id = ?`).run(id);
-  return result.changes > 0;
+  const rows = readAll();
+  const next = rows.filter((r) => r.id !== id);
+  if (next.length === rows.length) return false;
+  writeAll(next);
+  return true;
 }
 
 export function clearChecks(): void {
-  const db = getDb();
-  db.prepare(`DELETE FROM checks`).run();
+  writeAll([]);
 }
